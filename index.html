@@ -445,7 +445,7 @@ textarea.form-inp{resize:none;line-height:1.5;}
       <div class="sec-hdr">💳 Money &amp; Behavior</div>
       <div class="cat-grid" id="gridBot"></div>
     </div>
-    <div class="ver-label">v2.3</div>
+    <div class="ver-label">v2.4</div>
   </div>
 </div>
 
@@ -1051,14 +1051,21 @@ function buildGoalCard(gid,g,catId,isCompleted){
   // Edit + delete buttons
   const acts=canAct?`<div class="rec-actions"><button class="rec-act" onclick="openAddGoal('${gid}','${catId}')">✏️</button><button class="rec-act del" onclick="confirmDeleteGoal('${catId}','${gid}')">🗑️</button></div>`:'';
   const isVocabGoal=catId==='vocab'&&g.desc;
-  const gcTapAttr=isVocabGoal?` onclick="openWords('目標','${(g.desc||'').replace(/'/g,'\'').replace(/"/g,'&quot;')}','',this)" style="cursor:pointer;"`:'';
+  // Checkbox: single onclick — stop bubble + (complete if active+canAct)
+  const chkOnclick=(!isCompleted&&canAct)
+    ?`onclick="event.stopPropagation();completeGoal('${catId}','${gid}')"`
+    :`onclick="event.stopPropagation()"`;
+  // Edit/del buttons also stop propagation so they don't open vocab
+  const actsStop=canAct?`<div class="rec-actions"><button class="rec-act" onclick="event.stopPropagation();openAddGoal('${gid}','${catId}')">✏️</button><button class="rec-act del" onclick="event.stopPropagation();confirmDeleteGoal('${catId}','${gid}')">🗑️</button></div>`:'';
+  const gcDesc=(g.desc||'').replace(/&/g,'&amp;').replace(/"/g,'&quot;');
+  const gcTap=isVocabGoal?` data-desc="${gcDesc}" onclick="openWords('目標',this.dataset.desc,'',this)" style="cursor:pointer;"`:' style="cursor:default;"';
   const gcHint=isVocabGoal?`<div class="rec-tap-hint">點擊查看音標與發音 ›</div>`:'';
-  return `<div class="gc-card${isCompleted?' gc-done':''}"${gcTapAttr}>
+  return `<div class="gc-card${isCompleted?' gc-done':''}"${gcTap}>
     <div class="gc-head">
       <span class="gc-freq">${freqLbl}</span>
-      <div class="gc-chk ${chkCls}" ${chkEvt} onclick="event.stopPropagation()">${chkTxt}</div>
+      <div class="gc-chk ${chkCls}" ${chkOnclick}>${chkTxt}</div>
       <div class="rec-amts-inline">${amtHtml}</div>
-      ${acts}
+      ${actsStop}
     </div>
     <div class="gc-desc">${g.desc||'—'}</div>
     ${gcHint}
@@ -1296,7 +1303,7 @@ function renderSettings(){
   Object.entries(S.auditors).forEach(([id,a])=>{// Face ID button: 🔓 setup / 🔐 re-register + ✕ remove
   html+=`<div class="person-row"><div class="person-av">${a.photoB64?`<img src="${a.photoB64}">`:(a.emoji||'👤')}</div><div class="person-info"><div class="person-name">${a.name}</div><div class="person-sub">${a.role||''}</div></div><div class="person-acts"><button class="person-act" onclick="openPersonModal('auditor','${id}')">✏️</button><button class="person-act del" onclick="confirmDeletePerson('auditor','${id}','${a.name}')">🗑️</button></div></div>`;});
   html+=`</div>`;
-  html+=`<div class="settings-info"><div class="settings-info-title">🏅 KidsAPP &nbsp;<span style="font-size:12px;color:var(--teal);font-weight:600;letter-spacing:.5px;">v2.3</span></div><div class="settings-info-sub">Firebase Realtime DB</div><button class="cache-clear-btn" onclick="clearCache()">🔄 清除快取並重新載入</button><div style="font-size:10px;color:var(--sub);margin-top:6px;">App 顯示舊版畫面時請點此強制更新</div></div>`;
+  html+=`<div class="settings-info"><div class="settings-info-title">🏅 KidsAPP &nbsp;<span style="font-size:12px;color:var(--teal);font-weight:600;letter-spacing:.5px;">v2.4</span></div><div class="settings-info-sub">Firebase Realtime DB</div><button class="cache-clear-btn" onclick="clearCache()">🔄 清除快取並重新載入</button><div style="font-size:10px;color:var(--sub);margin-top:6px;">App 顯示舊版畫面時請點此強制更新</div></div>`;
   document.getElementById('settingsContent').innerHTML=html;
 }
 function openPersonModal(type,id){S.editingPersonType=type;S.editingPersonId=id;S.pendingPhoto=null;const existing=id?(type==='child'?S.children[id]:S.auditors[id]):null;document.getElementById('personTitle').textContent=id?(type==='child'?'✏️ 編輯孩子':'✏️ 編輯審核人'):(type==='child'?'➕ 新增孩子':'➕ 新增審核人');document.getElementById('personForm').innerHTML=buildPersonForm(type,existing);showModal('modalPerson');}

@@ -329,7 +329,9 @@ textarea.form-inp{resize:none;line-height:1.5;}
 .word-row{display:flex;align-items:center;padding:12px 0;border-bottom:1px solid rgba(255,255,255,.06);}
 .word-row:last-child{border-bottom:none;}
 .word-info{flex:1;min-width:0;}
-.word-text{font-size:20px;font-weight:700;color:#fff;margin-bottom:3px;}
+.word-text{font-size:20px;font-weight:700;color:#fff;}
+.word-zh{font-size:15px;color:rgba(255,255,255,.6);margin-left:8px;}
+.word-line1{display:flex;align-items:baseline;flex-wrap:wrap;gap:2px;margin-bottom:3px;}
 .word-ipa{font-size:14px;color:#48c4ff;font-family:-apple-system,sans-serif;}
 .word-ipa.wip{color:rgba(72,196,255,.35);font-style:italic;}
 .speak-btn-w{width:40px;height:40px;border-radius:50%;background:rgba(72,196,255,.14);
@@ -443,7 +445,7 @@ textarea.form-inp{resize:none;line-height:1.5;}
       <div class="sec-hdr">💳 Money &amp; Behavior</div>
       <div class="cat-grid" id="gridBot"></div>
     </div>
-    <div class="ver-label">v2.2</div>
+    <div class="ver-label">v2.3</div>
   </div>
 </div>
 
@@ -641,24 +643,49 @@ function delWord(i){
   if(r){r.style.transition='opacity .2s';r.style.opacity='0';setTimeout(()=>r.remove(),200);}
 }
 
+function _parseVocabText(text){
+  // Parse: EnglishWord (pos.) ChineseMeaning AnotherWord ...
+  // Result: [{en:'Citizen', zh:'公民、市民'}, ...]
+  const entries=[];let cur=null;
+  const tokens=text.replace(/[,，]/g,' ').split(/\s+/);
+  for(const tok of tokens){
+    if(!tok)continue;
+    if(/^[\[【].*[\]】]$/.test(tok))continue;      // skip [目標完成]
+    if(/^\(.*\)\.?$/.test(tok))continue;             // skip (n.) (v.) (n./v.)
+    if(/^[·\-\/\\]+$/.test(tok))continue;          // skip punctuation
+    if(/^[a-zA-Z]/.test(tok)){                       // English word
+      cur={en:tok,zh:''};entries.push(cur);
+    } else if(cur&&/[一-鿿]/.test(tok)){     // Chinese meaning
+      cur.zh=cur.zh?cur.zh+'、'+tok:tok;
+    }
+  }
+  return entries;
+}
 async function openWords(date, notesStr, amt, el){
-  const words=notesStr.split(/[\s,、，，]+/).map(w=>w.trim()).filter(Boolean);
-  document.getElementById('wsDate').textContent=`${date}  ${amt}`;
-  document.getElementById('wsBody').innerHTML=words.map((w,i)=>`
+  const entries=_parseVocabText(notesStr);
+  document.getElementById('wsDate').textContent=`${date}${amt?' · '+amt:''}`;
+  if(!entries.length){
+    document.getElementById('wsBody').innerHTML='<div style="text-align:center;padding:24px;color:rgba(180,210,230,.35);">無法解析英文單字</div>';
+    document.getElementById('wordOverlay').classList.add('show');return;
+  }
+  document.getElementById('wsBody').innerHTML=entries.map((e,i)=>`
     <div class="word-row" id="wrow${i}">
       <div class="word-info">
-        <div class="word-text">${w}</div>
+        <div class="word-line1">
+          <span class="word-text">${e.en}</span>
+          ${e.zh?`<span class="word-zh">${e.zh}</span>`:''}
+        </div>
         <div class="word-ipa wip" id="wipa${i}">查詢中…</div>
       </div>
-      <button class="speak-btn-w" id="wspk${i}" onclick="_speakWord('${w}',_audioCache['${w.toLowerCase()}'],this)">🔊</button>
+      <button class="speak-btn-w" id="wspk${i}" onclick="_speakWord('${e.en}',_audioCache['${e.en.toLowerCase()}'],this)">🔊</button>
       <button class="del-word-btn" onclick="delWord(${i})">✕</button>
     </div>`).join('');
   document.getElementById('wordOverlay').classList.add('show');
-  for(let i=0;i<words.length;i++){
-    const{ipa,audio}=await _fetchWord(words[i]);
-    const el=document.getElementById('wipa'+i);
-    if(el){el.textContent=ipa||'';el.classList.remove('wip');}
-    if(audio)_audioCache[words[i].toLowerCase()]=audio;
+  for(let i=0;i<entries.length;i++){
+    const{ipa,audio}=await _fetchWord(entries[i].en);
+    const ipaEl=document.getElementById('wipa'+i);
+    if(ipaEl){ipaEl.textContent=ipa||'';ipaEl.classList.remove('wip');}
+    if(audio)_audioCache[entries[i].en.toLowerCase()]=audio;
   }
 }
 function closeWords(){
@@ -1269,7 +1296,7 @@ function renderSettings(){
   Object.entries(S.auditors).forEach(([id,a])=>{// Face ID button: 🔓 setup / 🔐 re-register + ✕ remove
   html+=`<div class="person-row"><div class="person-av">${a.photoB64?`<img src="${a.photoB64}">`:(a.emoji||'👤')}</div><div class="person-info"><div class="person-name">${a.name}</div><div class="person-sub">${a.role||''}</div></div><div class="person-acts"><button class="person-act" onclick="openPersonModal('auditor','${id}')">✏️</button><button class="person-act del" onclick="confirmDeletePerson('auditor','${id}','${a.name}')">🗑️</button></div></div>`;});
   html+=`</div>`;
-  html+=`<div class="settings-info"><div class="settings-info-title">🏅 KidsAPP &nbsp;<span style="font-size:12px;color:var(--teal);font-weight:600;letter-spacing:.5px;">v2.2</span></div><div class="settings-info-sub">Firebase Realtime DB</div><button class="cache-clear-btn" onclick="clearCache()">🔄 清除快取並重新載入</button><div style="font-size:10px;color:var(--sub);margin-top:6px;">App 顯示舊版畫面時請點此強制更新</div></div>`;
+  html+=`<div class="settings-info"><div class="settings-info-title">🏅 KidsAPP &nbsp;<span style="font-size:12px;color:var(--teal);font-weight:600;letter-spacing:.5px;">v2.3</span></div><div class="settings-info-sub">Firebase Realtime DB</div><button class="cache-clear-btn" onclick="clearCache()">🔄 清除快取並重新載入</button><div style="font-size:10px;color:var(--sub);margin-top:6px;">App 顯示舊版畫面時請點此強制更新</div></div>`;
   document.getElementById('settingsContent').innerHTML=html;
 }
 function openPersonModal(type,id){S.editingPersonType=type;S.editingPersonId=id;S.pendingPhoto=null;const existing=id?(type==='child'?S.children[id]:S.auditors[id]):null;document.getElementById('personTitle').textContent=id?(type==='child'?'✏️ 編輯孩子':'✏️ 編輯審核人'):(type==='child'?'➕ 新增孩子':'➕ 新增審核人');document.getElementById('personForm').innerHTML=buildPersonForm(type,existing);showModal('modalPerson');}

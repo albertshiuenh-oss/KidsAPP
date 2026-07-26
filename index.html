@@ -231,6 +231,10 @@ body{font-family:-apple-system,'SF Pro Text',sans-serif;background:var(--bg);col
 .photo-preview-box img{width:100%;height:100%;object-fit:cover;display:block;}
 .photo-pick-btn{font-size:11px;color:var(--teal);background:none;border:none;cursor:pointer;}
 .pin-toggle-btn{width:100%;padding:9px 12px;background:var(--card2);border:1px solid var(--border);border-radius:9px;text-align:left;font-size:12px;color:var(--teal);cursor:pointer;margin-bottom:4px;}
+.scope-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;background:var(--card2);border-radius:10px;padding:10px 12px;}
+.scope-item{display:flex;align-items:center;gap:6px;font-size:14px;color:var(--text);cursor:pointer;}
+.scope-chk{width:16px;height:16px;accent-color:var(--teal);cursor:pointer;flex-shrink:0;}
+.scope-note{font-size:11px;color:var(--sub);margin-top:5px;}
 .pin-change-section{background:var(--card2);border-radius:9px;padding:11px;border:1px solid var(--border);margin-bottom:10px;}
 .pin-change-input{width:100%;padding:9px 12px;border:1.5px solid var(--border);border-radius:9px;font-size:18px;text-align:center;letter-spacing:6px;background:var(--bg);color:var(--text);outline:none;margin-bottom:7px;font-family:inherit;}
 .pin-change-input:focus{border-color:var(--teal);}
@@ -445,7 +449,7 @@ textarea.form-inp{resize:none;line-height:1.5;}
       <div class="sec-hdr">💳 Money &amp; Behavior</div>
       <div class="cat-grid" id="gridBot"></div>
     </div>
-    <div class="ver-label">v2.5</div>
+    <div class="ver-label">v2.6</div>
   </div>
 </div>
 
@@ -920,6 +924,17 @@ function renderAudChip(){
   }else{chip.classList.add('aud-chip-offline');av.innerHTML='👤';nm.textContent='未登入';}
 }
 
+// ── Scope permission helpers ──
+function hasScope(catId){
+  if(!S.currentAuditor)return true; // no auditor = children view all
+  const sc=S.currentAuditor.scope;
+  return !sc||sc.length===0||sc.includes(catId); // empty = full access
+}
+function isFullAccess(){
+  if(!S.currentAuditor)return true;
+  const sc=S.currentAuditor.scope;
+  return !sc||sc.length===0;
+}
 function renderDashboard(){
   const child=S.children[S.currentChildId];if(!child)return;
   const av=document.getElementById('childAvatar');
@@ -931,8 +946,9 @@ function renderDashboard(){
   // Totals
   const entries=S.entries[S.currentChildId]||{};let ntd=0,mins=0;
   CATS.forEach(cat=>Object.values(entries[cat.id]||{}).filter(e=>!e.deletedAt).forEach(e=>{ntd+=Number(e.ntd||0);mins+=Number(e.mins||0);}));
-  document.getElementById('statNTD').textContent=ntd.toLocaleString();
-  document.getElementById('statMins').textContent=mins.toLocaleString();
+  const showTotals=isFullAccess();
+  document.getElementById('statNTD').textContent=showTotals?ntd.toLocaleString():'—';
+  document.getElementById('statMins').textContent=showTotals?mins.toLocaleString():'—';
   renderGrid('gridTop','top',entries);
   renderGrid('gridBot','bot',entries);
 }
@@ -945,8 +961,10 @@ function renderGrid(gid,grp,entries){
       const bMins=Object.values(entries['behavior']||{}).filter(e=>!e.deletedAt).reduce((s,e)=>s+Number(e.mins||0),0);
       if(bMins<0)cls='tile-behav-neg';
     }
-    // HOME TILES: only emoji + name, no values
-    return `<div class="cat-tile ${cls}" onclick="openCat('${cat.id}')">
+    // HOME TILES: dim if outside auditor scope
+    const inScope=hasScope(cat.id);
+    const tileStyle=inScope?'':'opacity:0.28;filter:grayscale(0.9);pointer-events:none;';
+    return `<div class="cat-tile ${cls}" onclick="openCat('${cat.id}')" style="${tileStyle}">
       <div class="tile-emoji">${cat.emoji}</div>
       <div class="tile-name">${cat.name}</div>
     </div>`;
@@ -955,6 +973,7 @@ function renderGrid(gid,grp,entries){
 
 /* ══ Detail ══ */
 function openCat(catId){
+  if(S.currentAuditor&&!hasScope(catId)){showToast('❌ 此帳號無此分類權限');return;}
   S.currentCat=catId;S.txFilter='all';
   const cat=CATS.find(c=>c.id===catId);
   const entries=S.entries[S.currentChildId]||{};let ntd=0,mins=0;
@@ -1303,7 +1322,7 @@ function renderSettings(){
   Object.entries(S.auditors).forEach(([id,a])=>{// Face ID button: 🔓 setup / 🔐 re-register + ✕ remove
   html+=`<div class="person-row"><div class="person-av">${a.photoB64?`<img src="${a.photoB64}">`:(a.emoji||'👤')}</div><div class="person-info"><div class="person-name">${a.name}</div><div class="person-sub">${a.role||''}</div></div><div class="person-acts"><button class="person-act" onclick="openPersonModal('auditor','${id}')">✏️</button><button class="person-act del" onclick="confirmDeletePerson('auditor','${id}','${a.name}')">🗑️</button></div></div>`;});
   html+=`</div>`;
-  html+=`<div class="settings-info"><div class="settings-info-title">🏅 KidsAPP &nbsp;<span style="font-size:12px;color:var(--teal);font-weight:600;letter-spacing:.5px;">v2.5</span></div><div class="settings-info-sub">Firebase Realtime DB</div><button class="cache-clear-btn" onclick="clearCache()">🔄 清除快取並重新載入</button><div style="font-size:10px;color:var(--sub);margin-top:6px;">App 顯示舊版畫面時請點此強制更新</div></div>`;
+  html+=`<div class="settings-info"><div class="settings-info-title">🏅 KidsAPP &nbsp;<span style="font-size:12px;color:var(--teal);font-weight:600;letter-spacing:.5px;">v2.6</span></div><div class="settings-info-sub">Firebase Realtime DB</div><button class="cache-clear-btn" onclick="clearCache()">🔄 清除快取並重新載入</button><div style="font-size:10px;color:var(--sub);margin-top:6px;">App 顯示舊版畫面時請點此強制更新</div></div>`;
   document.getElementById('settingsContent').innerHTML=html;
 }
 function openPersonModal(type,id){S.editingPersonType=type;S.editingPersonId=id;S.pendingPhoto=null;const existing=id?(type==='child'?S.children[id]:S.auditors[id]):null;document.getElementById('personTitle').textContent=id?(type==='child'?'✏️ 編輯孩子':'✏️ 編輯審核人'):(type==='child'?'➕ 新增孩子':'➕ 新增審核人');document.getElementById('personForm').innerHTML=buildPersonForm(type,existing);showModal('modalPerson');}
@@ -1317,6 +1336,16 @@ function buildPersonForm(type,ex){
     h+=`<div class="form-grp"><label class="form-lbl">職稱</label><input type="text" class="form-inp" id="pRole" value="${ex.role||''}" placeholder="例：家長"></div>`;
     if(!S.editingPersonId)h+=`<div class="form-grp"><label class="form-lbl">🔑 設定 PIN（4碼數字）</label><input type="password" inputmode="numeric" maxlength="4" class="pin-change-input" id="pNewPin" placeholder="••••"><input type="password" inputmode="numeric" maxlength="4" class="pin-change-input" id="pNewPin2" placeholder="確認 PIN"></div>`;
     else h+=`<div class="form-grp"><button class="pin-toggle-btn" onclick="togglePinSection()">🔑 修改 PIN ›</button><div id="pinChangeSection" style="display:none;" class="pin-change-section"><div class="form-lbl" style="margin-bottom:5px;">輸入舊 PIN 驗證</div><input type="password" inputmode="numeric" maxlength="4" class="pin-change-input" id="pOldPin" placeholder="舊 PIN ••••"><div class="form-lbl" style="margin-bottom:5px;">新 PIN</div><input type="password" inputmode="numeric" maxlength="4" class="pin-change-input" id="pNewPin" placeholder="新 PIN ••••"><input type="password" inputmode="numeric" maxlength="4" class="pin-change-input" id="pNewPin2" placeholder="確認新 PIN ••••"></div></div>`;
+  }
+  if(type==='auditor'){
+    const existScope=ex.scope||[];
+    const isLimited=existScope.length>0&&existScope.length<6;
+    h+=`<div class="form-grp"><label class="form-lbl">🔐 分類權限</label>
+      <div class="scope-grid">
+        ${CATS.map(cat=>`<label class="scope-item"><input type="checkbox" class="scope-chk" value="${cat.id}" ${!isLimited||existScope.includes(cat.id)?'checked':''}>${cat.emoji} ${cat.name}</label>`).join('')}
+      </div>
+      <div class="scope-note">全部勾選 = 完整權限（家長）；部分勾選 = 限制權限（老師）</div>
+    </div>`;
   }
   h+=`<button class="save-btn" onclick="savePerson()">💾 儲存</button>`;return h;
 }
@@ -1333,6 +1362,9 @@ async function savePerson(){
     const newPin=document.getElementById('pNewPin')?.value||'',newPin2=document.getElementById('pNewPin2')?.value||'';
     if(!id){if(newPin.length!==4){showToast('請設定 4 碼 PIN');return;}if(newPin!==newPin2){showToast('兩次 PIN 不一致');return;}data.pin=newPin;}
     else{data.pin=S.auditors[id]?.pin||'0000';if(newPin){const oldPin=document.getElementById('pOldPin')?.value||'';if(oldPin!==S.auditors[id]?.pin){showToast('❌ 舊 PIN 錯誤');return;}if(newPin.length!==4){showToast('新 PIN 必須為 4 碼');return;}if(newPin!==newPin2){showToast('兩次新 PIN 不一致');return;}data.pin=newPin;}}
+    // Save scope
+    const chkd=[...document.querySelectorAll('.scope-chk:checked')].map(c=>c.value);
+    data.scope=chkd.length===CATS.length?[]:chkd; // empty array = full access
   }
   try{
     const path=type==='child'?'/children':'/auditors';

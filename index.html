@@ -327,6 +327,10 @@ textarea.form-inp{resize:none;line-height:1.5;}
 .ws-handle{width:32px;height:3px;background:rgba(255,255,255,.2);border-radius:2px;margin:10px auto 6px;}
 .ws-hdr{display:flex;align-items:center;padding:6px 16px 10px;border-bottom:1px solid rgba(255,255,255,.08);}
 .ws-lbl{font-size:14px;font-weight:700;color:#48c4ff;margin-right:8px;}
+.speed-btn{background:rgba(72,196,255,.12);border:1.5px solid rgba(72,196,255,.3);color:#48c4ff;
+  font-size:12px;font-weight:600;padding:5px 12px;border-radius:16px;cursor:pointer;margin-right:8px;
+  display:flex;align-items:center;gap:4px;white-space:nowrap;}
+.speed-btn:active{background:rgba(72,196,255,.25);}
 .ws-date{font-size:13px;color:rgba(180,210,230,.5);flex:1;}
 .ws-close{background:none;border:none;color:rgba(180,210,230,.4);font-size:18px;cursor:pointer;padding:4px;}
 .ws-body{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:8px 16px 28px;}
@@ -451,7 +455,7 @@ textarea.form-inp{resize:none;line-height:1.5;}
       <div class="sec-hdr">💳 Money &amp; Behavior</div>
       <div class="cat-grid" id="gridBot"></div>
     </div>
-    <div class="ver-label">v2.9</div>
+    <div class="ver-label">v3.0</div>
   </div>
 </div>
 
@@ -539,7 +543,8 @@ textarea.form-inp{resize:none;line-height:1.5;}
     <div class="ws-handle"></div>
     <div class="ws-hdr">
       <span class="ws-lbl">📚</span>
-      <span class="ws-date" id="wsDate"></span>
+      <span class="ws-date" id="wsDate" style="flex:1;"></span>
+      <button class="speed-btn" id="speedBtn" onclick="toggleSpeed()">🐇 正常</button>
       <button class="ws-close" onclick="closeWords()">✕</button>
     </div>
     <div class="ws-body" id="wsBody"></div>
@@ -629,19 +634,19 @@ async function _fetchWord(word){
   }catch(e){_ipaCache[word]='';return{ipa:'',audio:null};}
 }
 
+let _speakRate=1.0; // 1.0=正常, 0.6=慢速
+function toggleSpeed(){
+  _speakRate=_speakRate===1.0?0.6:1.0;
+  const btn=document.getElementById('speedBtn');
+  if(btn)btn.innerHTML=_speakRate===1.0?'🐇 正常':'🐢 慢速';
+}
 function _speakWord(word,audioUrl,btn){
-  // Reset visual state
   document.querySelectorAll('.speak-btn-w.wplaying,.speak-btn-w.wloading').forEach(b=>b.classList.remove('wplaying','wloading'));
   if(_curAudio){try{_curAudio.pause();}catch(e){}_curAudio=null;}
 
-  // Primary + ONLY path: iOS Web Speech API, called SYNCHRONOUSLY
-  // in the click handler (required for iOS to allow audio at all).
-  // We no longer attempt mp3 playback as the primary path — any
-  // async gap (timeout/catch/event) loses the user-gesture context
-  // on iOS and silently blocks both Audio and SpeechSynthesis.
   speechSynthesis.cancel();
   const u=new SpeechSynthesisUtterance(word);
-  u.lang='en-US';u.rate=0.85;
+  u.lang='en-US';u.rate=_speakRate;
   btn.classList.add('wplaying');
   u.onend=()=>btn.classList.remove('wplaying');
   u.onerror=()=>btn.classList.remove('wplaying');
@@ -1328,7 +1333,7 @@ function renderSettings(){
   Object.entries(S.auditors).forEach(([id,a])=>{// Face ID button: 🔓 setup / 🔐 re-register + ✕ remove
   html+=`<div class="person-row"><div class="person-av">${a.photoB64?`<img src="${a.photoB64}">`:(a.emoji||'👤')}</div><div class="person-info"><div class="person-name">${a.name}</div><div class="person-sub">${a.role||''}</div></div><div class="person-acts"><button class="person-act" onclick="openPersonModal('auditor','${id}')">✏️</button><button class="person-act del" onclick="confirmDeletePerson('auditor','${id}','${a.name}')">🗑️</button></div></div>`;});
   html+=`</div>`;
-  html+=`<div class="settings-info"><div class="settings-info-title">🏅 KidsAPP &nbsp;<span style="font-size:12px;color:var(--teal);font-weight:600;letter-spacing:.5px;">v2.9</span></div><div class="settings-info-sub">Firebase Realtime DB</div><button class="cache-clear-btn" onclick="clearCache()">🔄 清除快取並重新載入</button><div style="font-size:10px;color:var(--sub);margin-top:6px;">App 顯示舊版畫面時請點此強制更新</div></div>`;
+  html+=`<div class="settings-info"><div class="settings-info-title">🏅 KidsAPP &nbsp;<span style="font-size:12px;color:var(--teal);font-weight:600;letter-spacing:.5px;">v3.0</span></div><div class="settings-info-sub">Firebase Realtime DB</div><button class="cache-clear-btn" onclick="clearCache()">🔄 清除快取並重新載入</button><div style="font-size:10px;color:var(--sub);margin-top:6px;">App 顯示舊版畫面時請點此強制更新</div></div>`;
   document.getElementById('settingsContent').innerHTML=html;
 }
 function openPersonModal(type,id){S.editingPersonType=type;S.editingPersonId=id;S.pendingPhoto=null;const existing=id?(type==='child'?S.children[id]:S.auditors[id]):null;document.getElementById('personTitle').textContent=id?(type==='child'?'✏️ 編輯孩子':'✏️ 編輯審核人'):(type==='child'?'➕ 新增孩子':'➕ 新增審核人');document.getElementById('personForm').innerHTML=buildPersonForm(type,existing);showModal('modalPerson');}

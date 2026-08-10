@@ -451,7 +451,7 @@ textarea.form-inp{resize:none;line-height:1.5;}
       <div class="sec-hdr">💳 Money &amp; Behavior</div>
       <div class="cat-grid" id="gridBot"></div>
     </div>
-    <div class="ver-label">v2.7</div>
+    <div class="ver-label">v2.9</div>
   </div>
 </div>
 
@@ -630,45 +630,24 @@ async function _fetchWord(word){
 }
 
 function _speakWord(word,audioUrl,btn){
-  // 1) Instant visual feedback — no waiting for anything
-  if(_curAudio){_curAudio.pause();_curAudio=null;}
+  // Reset visual state
   document.querySelectorAll('.speak-btn-w.wplaying,.speak-btn-w.wloading').forEach(b=>b.classList.remove('wplaying','wloading'));
+  if(_curAudio){try{_curAudio.pause();}catch(e){}_curAudio=null;}
 
-  // 3) No audio URL at all → skip straight to iOS voice, no fetch attempt
-  if(!audioUrl){ _ttsFallback(word,btn); return; }
-
-  // 2) mp3 path: show loading pulse immediately, 1.5s timeout to iOS voice
-  btn.classList.add('wloading');
-  let settled=false;
-  const a=new Audio(audioUrl);
-  const timeoutId=setTimeout(()=>{
-    if(settled)return;settled=true;
-    a.pause();_curAudio=null;
-    btn.classList.remove('wloading');
-    _ttsFallback(word,btn);
-  },1500);
-
-  a.oncanplaythrough=()=>{
-    if(settled)return;settled=true;
-    clearTimeout(timeoutId);
-    btn.classList.remove('wloading');btn.classList.add('wplaying');
-    _curAudio=a;
-    a.play().catch(()=>{ btn.classList.remove('wplaying'); _ttsFallback(word,btn); });
-  };
-  a.onended=()=>{btn.classList.remove('wplaying');_curAudio=null;};
-  a.onerror=()=>{
-    if(settled)return;settled=true;
-    clearTimeout(timeoutId);
-    btn.classList.remove('wloading','wplaying');_curAudio=null;
-    _ttsFallback(word,btn);
-  };
-  a.load();
-}
-function _ttsFallback(word,btn){
-  const u=new SpeechSynthesisUtterance(word);u.lang='en-US';u.rate=0.85;
-  btn.classList.add('wplaying');u.onend=()=>btn.classList.remove('wplaying');
+  // Primary + ONLY path: iOS Web Speech API, called SYNCHRONOUSLY
+  // in the click handler (required for iOS to allow audio at all).
+  // We no longer attempt mp3 playback as the primary path — any
+  // async gap (timeout/catch/event) loses the user-gesture context
+  // on iOS and silently blocks both Audio and SpeechSynthesis.
+  speechSynthesis.cancel();
+  const u=new SpeechSynthesisUtterance(word);
+  u.lang='en-US';u.rate=0.85;
+  btn.classList.add('wplaying');
+  u.onend=()=>btn.classList.remove('wplaying');
+  u.onerror=()=>btn.classList.remove('wplaying');
   speechSynthesis.speak(u);
 }
+function _ttsFallback(word,btn){_speakWord(word,null,btn);}
 function delWord(i){
   const r=document.getElementById('wrow'+i);
   if(r){r.style.transition='opacity .2s';r.style.opacity='0';setTimeout(()=>r.remove(),200);}
@@ -1349,7 +1328,7 @@ function renderSettings(){
   Object.entries(S.auditors).forEach(([id,a])=>{// Face ID button: 🔓 setup / 🔐 re-register + ✕ remove
   html+=`<div class="person-row"><div class="person-av">${a.photoB64?`<img src="${a.photoB64}">`:(a.emoji||'👤')}</div><div class="person-info"><div class="person-name">${a.name}</div><div class="person-sub">${a.role||''}</div></div><div class="person-acts"><button class="person-act" onclick="openPersonModal('auditor','${id}')">✏️</button><button class="person-act del" onclick="confirmDeletePerson('auditor','${id}','${a.name}')">🗑️</button></div></div>`;});
   html+=`</div>`;
-  html+=`<div class="settings-info"><div class="settings-info-title">🏅 KidsAPP &nbsp;<span style="font-size:12px;color:var(--teal);font-weight:600;letter-spacing:.5px;">v2.7</span></div><div class="settings-info-sub">Firebase Realtime DB</div><button class="cache-clear-btn" onclick="clearCache()">🔄 清除快取並重新載入</button><div style="font-size:10px;color:var(--sub);margin-top:6px;">App 顯示舊版畫面時請點此強制更新</div></div>`;
+  html+=`<div class="settings-info"><div class="settings-info-title">🏅 KidsAPP &nbsp;<span style="font-size:12px;color:var(--teal);font-weight:600;letter-spacing:.5px;">v2.9</span></div><div class="settings-info-sub">Firebase Realtime DB</div><button class="cache-clear-btn" onclick="clearCache()">🔄 清除快取並重新載入</button><div style="font-size:10px;color:var(--sub);margin-top:6px;">App 顯示舊版畫面時請點此強制更新</div></div>`;
   document.getElementById('settingsContent').innerHTML=html;
 }
 function openPersonModal(type,id){S.editingPersonType=type;S.editingPersonId=id;S.pendingPhoto=null;const existing=id?(type==='child'?S.children[id]:S.auditors[id]):null;document.getElementById('personTitle').textContent=id?(type==='child'?'✏️ 編輯孩子':'✏️ 編輯審核人'):(type==='child'?'➕ 新增孩子':'➕ 新增審核人');document.getElementById('personForm').innerHTML=buildPersonForm(type,existing);showModal('modalPerson');}

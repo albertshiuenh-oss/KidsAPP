@@ -404,6 +404,25 @@ textarea.form-inp{resize:none;line-height:1.5;}
 .gpass{color:var(--sys-green)!important;}
 .gfail{color:var(--del-red)!important;}
 .rec-goal-desc{font-size:15px;color:rgba(180,210,230,.6);margin-top:4px;padding-top:4px;border-top:1px solid rgba(255,255,255,.05);}
+
+/* v4.0 完成→家長審核 */
+.gc-done-btn{background:var(--green);color:#07102a;border:none;border-radius:9px;padding:6px 14px;font-size:15px;font-weight:700;cursor:pointer;flex-shrink:0;}
+.gc-done-btn:active{opacity:.7;}
+.gc-state{font-size:13px;padding:5px 10px;border-radius:9px;flex-shrink:0;font-weight:600;}
+.gc-state.wait{background:rgba(255,193,7,.15);color:#ffc107;}
+.gc-state.back{background:var(--orange-dim);color:var(--amber);}
+.gc-state.ok{background:var(--green-dim);color:var(--green);}
+.gc-review{display:flex;gap:8px;margin-top:10px;}
+.gc-review button{flex:1;padding:10px;border-radius:10px;border:none;font-size:15px;font-weight:700;cursor:pointer;}
+.gc-review .rv-pass{background:var(--green);color:#07102a;}
+.gc-review .rv-back{background:var(--amber);color:#fff;}
+.gc-sub-note{font-size:12px;color:var(--sub);margin-top:6px;}
+.bell-btn{position:relative;margin-right:8px;}
+.bell-dot{position:absolute;top:-5px;right:-5px;min-width:17px;height:17px;border-radius:9px;background:#ff3b30;color:#fff;font-size:11px;font-weight:700;display:none;align-items:center;justify-content:center;padding:0 4px;}
+.rv-item{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:12px 14px;margin-bottom:9px;}
+.rv-who{font-size:13px;color:var(--teal);font-weight:700;margin-bottom:3px;}
+.rv-desc{font-size:16px;color:var(--text);line-height:1.4;}
+.rv-meta{font-size:12px;color:var(--sub);margin-top:4px;}
 </style>
 </head>
 <body>
@@ -427,6 +446,7 @@ textarea.form-inp{resize:none;line-height:1.5;}
       <div class="aud-chip-av" id="audChipAv">👤</div>
       <span class="aud-chip-name" id="audChipName">未登入</span>
     </div>
+    <button class="nav-btn bell-btn" id="bellBtn" onclick="openReview()" style="display:none;">🔔<span class="bell-dot" id="bellDot"></span></button>
     <button class="nav-btn" onclick="openSettings()">⚙️</button>
   </div>
   <div class="home-body">
@@ -455,7 +475,7 @@ textarea.form-inp{resize:none;line-height:1.5;}
       <div class="sec-hdr">💳 Money &amp; Behavior</div>
       <div class="cat-grid" id="gridBot"></div>
     </div>
-    <div class="ver-label">v3.0</div>
+    <div class="ver-label">v4.0</div>
   </div>
 </div>
 
@@ -504,6 +524,15 @@ textarea.form-inp{resize:none;line-height:1.5;}
     <div class="modal-handle"></div>
     <div class="modal-title" id="personTitle">新增孩子</div>
     <div id="personForm"></div>
+  </div>
+</div>
+
+<!-- MODAL: REVIEW (待審核) -->
+<div class="modal-overlay" id="modalReview" onclick="handleOverlay(event,'modalReview')">
+  <div class="modal-sheet" onclick="event.stopPropagation()">
+    <div class="modal-handle"></div>
+    <div class="modal-title" style="font-size:22px;">🔔 待審核</div>
+    <div id="reviewBody"></div>
   </div>
 </div>
 
@@ -572,7 +601,10 @@ const TILE_CLASS={
   sport:'tile-sport',transactions:'tile-trans',behavior:'tile-behav'
 };
 
+const DEFAULT_REWARD_MINS=20;            // 目標未設定獎勵時的通用獎勵（分鐘）
+const AUTO_APPROVE_MS=2*24*3600*1000;  // 家長 2 天未審核 → 自動通過
 const S={
+  goalsAll:{},seenPending:null,
   children:{},auditors:{},entries:{},goals:{},
   currentChildId:null,currentCat:null,
   currentAuditor:null,pendingAuditor:null,
@@ -740,8 +772,8 @@ async function init(){
       await migrateWithdraw(S.currentChildId);
       attachMainListener(S.currentChildId);attachGoalListener(S.currentChildId);cleanupOldDeleted();
     }
-    
-// ── Face ID (WebAuthn) ──
+    attachGlobalGoalListener();
+// ── remembered device ──
 try{const sv=localStorage.getItem('kidsapp_device_aud');if(sv){const {id}=JSON.parse(sv);if(S.auditors[id]){S.currentAuditor={id,...S.auditors[id]};}}}catch(e){}
 renderAll();initSwipe();initDetailSwipe();fixLayout();
 
@@ -924,6 +956,7 @@ function renderAll(){
 }
 
 function renderAudChip(){
+  try{renderBell();}catch(e){}
   const chip=document.getElementById('audChip');
   const av=document.getElementById('audChipAv');
   const nm=document.getElementById('audChipName');
@@ -1087,18 +1120,20 @@ function buildGoalCard(gid,g,catId,isCompleted){
     :`onclick="event.stopPropagation()"`;
   // Edit/del buttons also stop propagation so they don't open vocab
   const actsStop=canAct?`<div class="rec-actions"><button class="rec-act" onclick="event.stopPropagation();openAddGoal('${gid}','${catId}')">✏️</button><button class="rec-act del" onclick="event.stopPropagation();confirmDeleteGoal('${catId}','${gid}')">🗑️</button></div>`:'';
+  const subCtl=buildSubmitCtl(gid,g,catId,isCompleted,`<div class="gc-chk ${chkCls}" ${chkOnclick}>${chkTxt}</div>`);
+  if(!isCompleted&&!(g.rewardNTD||g.rewardMins)){amtHtml=`<span class="rec-amt pos" style="opacity:.55;">+${DEFAULT_REWARD_MINS} mins</span>`;}
   const gcDesc=(g.desc||'').replace(/&/g,'&amp;').replace(/"/g,'&quot;');
   const gcTap=isVocabGoal?` data-desc="${gcDesc}" onclick="openWords('目標',this.dataset.desc,'',this)" style="cursor:pointer;"`:' style="cursor:default;"';
   const gcHint=isVocabGoal?`<div class="rec-tap-hint">點擊查看音標與發音 ›</div>`:'';
   return `<div class="gc-card${isCompleted?' gc-done':''}"${gcTap}>
     <div class="gc-head">
       <span class="gc-freq">${freqLbl}</span>
-      <div class="gc-chk ${chkCls}" ${chkOnclick}>${chkTxt}</div>
+      ${subCtl.head}
       <div class="rec-amts-inline">${amtHtml}</div>
       ${actsStop}
     </div>
     <div class="gc-desc">${g.desc||'—'}</div>
-    ${gcHint}
+    ${gcHint}${subCtl.foot}
   </div>`;
 }
 function confirmDeleteGoal(catId,goalId){
@@ -1110,17 +1145,133 @@ async function deleteGoal(catId,goalId){
   try{await db.ref(`/goals/${S.currentChildId}/${catId}/${goalId}`).remove();showToast('✅ 目標已刪除');}
   catch(e){showToast('❌ 刪除失敗');}
 }
+
+// ═══ v4.0 孩子按「完成」→ 家長審核（通過/退回）→ 2 天未審核自動通過 ═══
+function rewardOf(g){
+  if(Number(g.rewardNTD||0)||Number(g.rewardMins||0))return{ntd:Number(g.rewardNTD||0),mins:Number(g.rewardMins||0)};
+  return{ntd:0,mins:DEFAULT_REWARD_MINS};
+}
+function leftTxt(sub){
+  const ms=sub.submittedAt+AUTO_APPROVE_MS-Date.now();
+  if(ms<=0)return '即將自動通過';
+  const h=Math.ceil(ms/3600000);
+  return h>=24?`${Math.floor(h/24)}天${h%24}小時後自動通過`:`${h}小時後自動通過`;
+}
+function buildSubmitCtl(gid,g,catId,isCompleted,chkHtml){
+  const sub=g.submission,canAct=!!S.currentAuditor&&hasScope(catId);
+  if(isCompleted)return{head:chkHtml,foot:''};
+  if(sub&&sub.status==='pending'){
+    if(canAct)return{head:`<span class="gc-state wait">⏳ 待審核</span>`,foot:`<div class="gc-review"><button class="rv-pass" onclick="event.stopPropagation();reviewGoal('${S.currentChildId}','${catId}','${gid}','approved')">✅ 通過</button><button class="rv-back" onclick="event.stopPropagation();reviewGoal('${S.currentChildId}','${catId}','${gid}','rejected')">↩️ 退回</button></div><div class="gc-sub-note">${leftTxt(sub)}</div>`};
+    return{head:`<span class="gc-state wait">⏳ 等待審核</span>`,foot:`<div class="gc-sub-note">${leftTxt(sub)}</div>`};
+  }
+  if(sub&&sub.status==='approved'&&isRecurring(g)&&new Date(sub.resolvedAt).toDateString()===new Date().toDateString()){
+    return{head:`<span class="gc-state ok">✓ 今日已完成</span>`,foot:''};
+  }
+  const back=(sub&&sub.status==='rejected')?`<div class="gc-sub-note" style="color:var(--amber);">↩️ 已被退回，請重新完成後再按「完成」</div>`:'';
+  if(S.currentAuditor)return{head:chkHtml,foot:back};   // 家長端：保留原本的直接勾選
+  return{head:`<button class="gc-done-btn" onclick="event.stopPropagation();confirmSubmit('${catId}','${gid}')">完成</button>`,foot:back};
+}
+function confirmSubmit(catId,gid){
+  const g=S.goals[S.currentChildId]?.[catId]?.[gid];if(!g)return;
+  const d=(g.desc||'').replace(/</g,'&lt;');
+  document.getElementById('confirmBody').innerHTML=`<div class="confirm-box"><div style="font-size:26px;text-align:center;margin-bottom:7px;">🙌</div><div class="confirm-msg">確定完成了嗎？<br><span style="font-size:13px;color:var(--sub);">${d}</span><br><span style="font-size:12px;color:var(--sub);">送出後會通知爸媽審核</span></div><div class="confirm-row"><button class="confirm-cancel" onclick="closeModal('modalConfirm')">還沒</button><button class="confirm-pass" onclick="submitGoal('${catId}','${gid}')">完成了！</button></div></div>`;
+  showModal('modalConfirm');
+}
+async function submitGoal(catId,gid){
+  closeModal('modalConfirm');
+  const cid=S.currentChildId;
+  try{
+    const r=await db.ref(`/goals/${cid}/${catId}/${gid}/submission`).transaction(cur=>{
+      if(cur&&cur.status==='pending')return;                       // 已在審核中
+      return{status:'pending',submittedAt:Date.now()};
+    });
+    if(r.committed)showToast('✅ 已送出，等爸媽審核');else showToast('已經送出了，等爸媽審核');
+  }catch(e){console.error(e);showToast('❌ 送出失敗');}
+}
+function reviewGoal(cid,catId,gid,result){
+  if(!S.currentAuditor){showToast('⚠️ 請先登入審核人');openAuditorModal();return;}
+  resolveSubmission(cid,catId,gid,result,S.currentAuditor.name);
+}
+async function resolveSubmission(cid,catId,gid,result,byName){
+  const g=S.goalsAll?.[cid]?.[catId]?.[gid]||S.goals?.[cid]?.[catId]?.[gid];if(!g)return;
+  try{
+    const r=await db.ref(`/goals/${cid}/${catId}/${gid}/submission`).transaction(cur=>{
+      if(!cur||cur.status!=='pending')return;                       // 已被處理 → 放棄（避免重複發放）
+      return{...cur,status:result,resolvedAt:Date.now(),resolvedBy:byName};
+    });
+    if(!r.committed)return;
+    const sub=r.snapshot.val();
+    if(result==='approved'){
+      const rw=rewardOf(g);
+      // 固定 key：即使重複執行也只會有一筆
+      await db.ref(`/entries/${cid}/${catId}/sub_${gid}_${sub.submittedAt}`).set({
+        date:fmtDate(todayISO()),ntd:rw.ntd,mins:rw.mins,auditor:byName,
+        note:`[目標完成] ${g.desc}`,passed:true,goalId:gid,createdAt:Date.now()
+      });
+      if(!isRecurring(g))await db.ref(`/goals/${cid}/${catId}/${gid}`).update({active:false,completedAt:Date.now(),completedResult:'pass'});
+      showToast(byName==='自動通過'?'⏰ 已自動通過並發放':`✅ 已通過，發放 ${[rw.ntd?`+${rw.ntd} NTD`:'',rw.mins?`+${rw.mins} mins`:''].filter(Boolean).join(' ')}`);
+    }else showToast('↩️ 已退回');
+  }catch(e){console.error(e);showToast('❌ 操作失敗');}
+}
+// ── 全域監聽：待審核數量、通知、自動通過 ──
+function pendingList(){
+  const out=[];
+  Object.entries(S.goalsAll||{}).forEach(([cid,cats])=>Object.entries(cats||{}).forEach(([catId,gs])=>Object.entries(gs||{}).forEach(([gid,g])=>{
+    if(g&&g.submission&&g.submission.status==='pending')out.push({cid,catId,gid,g,sub:g.submission});
+  })));
+  return out.sort((a,b)=>a.sub.submittedAt-b.sub.submittedAt);
+}
+function attachGlobalGoalListener(){
+  db.ref('/goals').on('value',snap=>{
+    S.goalsAll=snap.val()||{};
+    const list=pendingList(),keys=new Set(list.map(x=>`${x.gid}_${x.sub.submittedAt}`));
+    if(S.seenPending&&S.currentAuditor){
+      const fresh=list.filter(x=>!S.seenPending.has(`${x.gid}_${x.sub.submittedAt}`)&&hasScope(x.catId));
+      if(fresh.length){
+        const f=fresh[0];showToast(`🔔 ${S.children[f.cid]?.name||''} 完成了：${f.g.desc}`,4500);
+        try{navigator.vibrate&&navigator.vibrate(120);}catch(e){}
+      }
+    }
+    S.seenPending=keys;
+    renderBell();autoApproveCheck();
+  });
+  setInterval(()=>{autoApproveCheck();renderBell();},10*60*1000);
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden){autoApproveCheck();renderBell();}});
+}
+function autoApproveCheck(){
+  const now=Date.now();
+  pendingList().forEach(x=>{if(x.sub.submittedAt+AUTO_APPROVE_MS<=now)resolveSubmission(x.cid,x.catId,x.gid,'approved','自動通過');});
+}
+function renderBell(){
+  const btn=document.getElementById('bellBtn'),dot=document.getElementById('bellDot');if(!btn)return;
+  if(!S.currentAuditor){btn.style.display='none';return;}
+  const n=pendingList().filter(x=>hasScope(x.catId)).length;
+  btn.style.display='flex';dot.textContent=n;dot.style.display=n?'flex':'none';
+}
+function openReview(){
+  const list=pendingList().filter(x=>hasScope(x.catId));
+  const cat=id=>CATS.find(c=>c.id===id);
+  document.getElementById('reviewBody').innerHTML=list.length?list.map(x=>{
+    const ch=S.children[x.cid]||{},c=cat(x.catId)||{},rw=rewardOf(x.g);
+    const amt=[rw.ntd?`+${rw.ntd} NTD`:'',rw.mins?`+${rw.mins} mins`:''].filter(Boolean).join(' ');
+    const d=(x.g.desc||'').replace(/</g,'&lt;');
+    return `<div class="rv-item"><div class="rv-who">${ch.emoji||'👶'} ${ch.name||''} · ${c.emoji||''} ${c.name||x.catId}</div><div class="rv-desc">${d}</div><div class="rv-meta">${amt} · ${leftTxt(x.sub)}</div><div class="gc-review"><button class="rv-pass" onclick="reviewGoal('${x.cid}','${x.catId}','${x.gid}','approved')">✅ 通過</button><button class="rv-back" onclick="reviewGoal('${x.cid}','${x.catId}','${x.gid}','rejected')">↩️ 退回</button></div></div>`;
+  }).join(''):`<div class="no-goals">目前沒有待審核的項目 🎉</div>`;
+  showModal('modalReview');
+}
 async function completeGoal(catId,goalId){
   if(!S.currentAuditor){showToast('⚠️ 請先登入審核人');return;}
   const g=S.goals[S.currentChildId]?.[catId]?.[goalId];if(!g)return;
   try{
-    if(g.rewardNTD||g.rewardMins){
+    {
+      const rw=rewardOf(g);
       await db.ref(`/entries/${S.currentChildId}/${catId}`).push({
-        date:fmtDate(todayISO()),ntd:Number(g.rewardNTD||0),mins:Number(g.rewardMins||0),
+        date:fmtDate(todayISO()),ntd:rw.ntd,mins:rw.mins,
         auditor:S.currentAuditor.name,note:`[目標完成] ${g.desc}`,passed:true,goalId,createdAt:Date.now()
       });
     }
     if(!isRecurring(g))await db.ref(`/goals/${S.currentChildId}/${catId}/${goalId}`).update({active:false,completedAt:Date.now(),completedResult:'pass'});
+    if(g.submission&&g.submission.status==='pending')await db.ref(`/goals/${S.currentChildId}/${catId}/${goalId}/submission`).update({status:'approved',resolvedAt:Date.now(),resolvedBy:S.currentAuditor.name,viaDirect:true});
     showToast('✅ 目標完成！獎勵已記錄');
   }catch(e){showToast('❌ 操作失敗');}
 }
@@ -1333,7 +1484,7 @@ function renderSettings(){
   Object.entries(S.auditors).forEach(([id,a])=>{// Face ID button: 🔓 setup / 🔐 re-register + ✕ remove
   html+=`<div class="person-row"><div class="person-av">${a.photoB64?`<img src="${a.photoB64}">`:(a.emoji||'👤')}</div><div class="person-info"><div class="person-name">${a.name}</div><div class="person-sub">${a.role||''}</div></div><div class="person-acts"><button class="person-act" onclick="openPersonModal('auditor','${id}')">✏️</button><button class="person-act del" onclick="confirmDeletePerson('auditor','${id}','${a.name}')">🗑️</button></div></div>`;});
   html+=`</div>`;
-  html+=`<div class="settings-info"><div class="settings-info-title">🏅 KidsAPP &nbsp;<span style="font-size:12px;color:var(--teal);font-weight:600;letter-spacing:.5px;">v3.0</span></div><div class="settings-info-sub">Firebase Realtime DB</div><button class="cache-clear-btn" onclick="clearCache()">🔄 清除快取並重新載入</button><div style="font-size:10px;color:var(--sub);margin-top:6px;">App 顯示舊版畫面時請點此強制更新</div></div>`;
+  html+=`<div class="settings-info"><div class="settings-info-title">🏅 KidsAPP &nbsp;<span style="font-size:12px;color:var(--teal);font-weight:600;letter-spacing:.5px;">v4.0</span></div><div class="settings-info-sub">Firebase Realtime DB</div><button class="cache-clear-btn" onclick="clearCache()">🔄 清除快取並重新載入</button><div style="font-size:10px;color:var(--sub);margin-top:6px;">App 顯示舊版畫面時請點此強制更新</div></div>`;
   document.getElementById('settingsContent').innerHTML=html;
 }
 function openPersonModal(type,id){S.editingPersonType=type;S.editingPersonId=id;S.pendingPhoto=null;const existing=id?(type==='child'?S.children[id]:S.auditors[id]):null;document.getElementById('personTitle').textContent=id?(type==='child'?'✏️ 編輯孩子':'✏️ 編輯審核人'):(type==='child'?'➕ 新增孩子':'➕ 新增審核人');document.getElementById('personForm').innerHTML=buildPersonForm(type,existing);showModal('modalPerson');}

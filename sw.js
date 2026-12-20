@@ -1,5 +1,5 @@
 /* ─── KidsAPP Service Worker v2 ─── */
-const CACHE = 'kidsapp-v2';   // ← 版本號升為 v2，強制清除舊快取
+const CACHE = 'kidsapp-v4';   // v4.0 完成→審核功能,強制更新快取
 const SHELL = ['/KidsAPP/', '/KidsAPP/index.html'];
 
 self.addEventListener('install', e => {

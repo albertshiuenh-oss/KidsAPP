@@ -54,7 +54,7 @@ body{font-family:-apple-system,'SF Pro Text',sans-serif;background:var(--bg);col
 /* Swipe dots */
 .swipe-dots{display:flex;align-items:center;justify-content:center;gap:5px;height:12px;flex-shrink:0;}
 .sdot{width:5px;height:5px;border-radius:50%;background:rgba(255,255,255,.15);transition:all .2s;}
-.ver-label{text-align:center;font-size:10px;color:rgba(255,255,255,.15);letter-spacing:.5px;padding-bottom:4px;flex-shrink:0;}
+.ver-label{text-align:center;font-size:10px;color:transparent;letter-spacing:.5px;padding-bottom:4px;flex-shrink:0;}
 .sdot.on{width:18px;border-radius:3px;background:var(--cyan);}
 
 /* ── PROFILE CARD (new: gradient bg, square avatar, 2-col stats) ── */
@@ -423,9 +423,20 @@ textarea.form-inp{resize:none;line-height:1.5;}
 .rv-who{font-size:13px;color:var(--teal);font-weight:700;margin-bottom:3px;}
 .rv-desc{font-size:16px;color:var(--text);line-height:1.4;}
 .rv-meta{font-size:12px;color:var(--sub);margin-top:4px;}
+/* v4.1 全頁底部版本（同 TripGo） */
+.app-footer{position:fixed;left:0;right:0;bottom:calc(5px + env(safe-area-inset-bottom,0px));text-align:center;font-size:10px;color:rgba(255,255,255,.45);letter-spacing:.3px;z-index:1;pointer-events:none;}
+#detailContent{padding-bottom:24px;}
+/* v4.1 本週達標 */
+.week-pill{align-self:center;display:inline-flex;align-items:center;gap:6px;padding:4px 14px;border-radius:16px;font-size:14px;font-weight:700;cursor:pointer;flex-shrink:0;background:rgba(255,193,7,.14);color:#ffc107;border:1px solid rgba(255,193,7,.35);}
+.week-pill.ok{background:var(--green-dim);color:var(--green);border-color:var(--green-border);}
+.week-pill.none{background:rgba(255,255,255,.06);color:var(--sub);border-color:rgba(255,255,255,.12);}
+.wk-row{display:flex;align-items:center;gap:8px;padding:9px 0;border-bottom:1px solid var(--border);font-size:15px;color:var(--text);}
+.wk-row .wk-c{margin-left:auto;font-weight:700;flex-shrink:0;}
+.wk-row .wk-c.ok{color:var(--green);}.wk-row .wk-c.no{color:#ffc107;}
 </style>
 </head>
 <body>
+<div class="app-footer" id="appFooter"></div>
 
 <!-- HISTORY SCREEN -->
 <div id="screenHistory" class="screen">
@@ -451,6 +462,7 @@ textarea.form-inp{resize:none;line-height:1.5;}
   </div>
   <div class="home-body">
     <div class="swipe-dots" id="swipeDots"><div class="sdot on"></div></div>
+    <div class="week-pill none" id="weekPill" onclick="openWeekStatus()">本週…</div>
     <div class="profile-card">
       <div class="p-avatar-box" id="childAvatar">👶</div>
       <div class="p-info">
@@ -475,7 +487,7 @@ textarea.form-inp{resize:none;line-height:1.5;}
       <div class="sec-hdr">💳 Money &amp; Behavior</div>
       <div class="cat-grid" id="gridBot"></div>
     </div>
-    <div class="ver-label">v4.0</div>
+    <div class="ver-label">&nbsp;</div>
   </div>
 </div>
 
@@ -581,6 +593,26 @@ textarea.form-inp{resize:none;line-height:1.5;}
 </div>
 <div class="toast" id="toast"></div>
 
+<script>
+const APP_VER='4.1',APP_DATE='2026-12-21';
+
+// ── 版本顯示：底部文字 + 桌面圖示縮圖（同 TripGo，動態 apple-touch-icon 含版本號）──
+(function(){
+  try{const f=document.getElementById('appFooter');if(f)f.textContent=`KidsAPP v${APP_VER}  ·  ${APP_DATE}`;}catch(e){}
+  try{
+    const c=document.createElement('canvas');c.width=180;c.height=180;const x=c.getContext('2d');
+    const k=180/512;
+    x.beginPath();x.roundRect?x.roundRect(0,0,180,180,35):x.rect(0,0,180,180);x.fillStyle='#0e5570';x.fill();
+    const star=(pts,fill,al)=>{x.globalAlpha=al||1;x.beginPath();pts.forEach(([px,py],i)=>i?x.lineTo(px*k,(py-14)*k):x.moveTo(px*k,(py-14)*k));x.closePath();x.fillStyle=fill;x.fill();x.globalAlpha=1;};
+    star([[256,66],[298,194],[426,194],[326,276],[362,404],[256,326],[150,404],[186,276],[86,194],[214,194]],'#FFD700');
+    star([[256,108],[285,197],[378,197],[308,251],[334,340],[256,288],[178,340],[204,251],[134,197],[227,197]],'#FFE866',.35);
+    x.fillStyle='rgba(255,255,255,.85)';x.textAlign='center';x.textBaseline='alphabetic';x.font='bold 28px system-ui,-apple-system,sans-serif';
+    x.fillText('v'+APP_VER,90,166);
+    const l=document.querySelector('link[rel="apple-touch-icon"]')||document.createElement('link');
+    l.rel='apple-touch-icon';l.href=c.toDataURL('image/png');document.head.appendChild(l);
+  }catch(e){}
+})();
+</script>
 <script>
 const FB={apiKey:"AIzaSyBCuSVVPZGb76D4OKkIklOck50Mm-wbdsA",authDomain:"kidsapp-e9a8d.firebaseapp.com",databaseURL:"https://kidsapp-e9a8d-default-rtdb.asia-southeast1.firebasedatabase.app",projectId:"kidsapp-e9a8d",storageBucket:"kidsapp-e9a8d.firebasestorage.app",messagingSenderId:"240270025549",appId:"1:240270025549:web:98777be0532c7cc97ecd04"};
 firebase.initializeApp(FB);
@@ -812,7 +844,8 @@ function fixLayout(){
   const gsb=hb.querySelector('.grid-section-bot');
   if(gs&&gsb){
     const profH=prof?prof.getBoundingClientRect().height:90;
-    const used=profH+14+20+20+7*5; // dots(14)+profile+hdr1(20)+hdr2(20)+gaps(35)
+    const wp=hb.querySelector('.week-pill');const wpH=wp?wp.getBoundingClientRect().height+7:0;
+    const used=profH+14+wpH+20+20+7*5; // dots(14)+週狀態+profile+hdr1(20)+hdr2(20)+gaps(35)
     const rem=Math.max(H-used, 200);
     gs.style.height=Math.min(Math.floor(rem*0.66),290)+'px';
     gsb.style.height=Math.min(Math.floor(rem*0.34),148)+'px';
@@ -979,11 +1012,61 @@ function isFullAccess(){
   const sc=S.currentAuditor.scope;
   return !sc||sc.length===0;
 }
+
+// ═══ v4.1 本週達標判斷 ═══
+const WEEK_CATS=['vocab','school','housework','sport'];
+function _ld(ms){const d=new Date(ms);return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;}
+function computeWeek(cid){
+  const now=new Date(),wd=(now.getDay()+6)%7;                 // 週一=0
+  const mon=new Date(now.getFullYear(),now.getMonth(),now.getDate()-wd);
+  const days=[];for(let i=0;i<7;i++){const d=new Date(mon.getFullYear(),mon.getMonth(),mon.getDate()+i);days.push({i,key:_ld(d.getTime()),past:i<=wd});}
+  const weekKeys=new Set(days.map(d=>d.key));
+  // 已完成對照表：goalId|日期（以孩子送出完成的那天為準）
+  const done=new Set();
+  WEEK_CATS.forEach(c=>Object.entries((S.entries[cid]||{})[c]||{}).forEach(([id,e])=>{
+    if(e.deletedAt||!e.goalId||e.passed===false)return;
+    const ts=id.startsWith('sub_')?parseInt(id.split('_').pop()):e.createdAt;if(!ts)return;
+    done.add(`${e.goalId}|${_ld(ts)}`);
+  }));
+  const items=[];
+  WEEK_CATS.forEach(c=>Object.entries((S.goals[cid]||{})[c]||{}).forEach(([gid,g])=>{
+    if(!g||!g.desc)return;
+    const created=g.createdAt?_ld(g.createdAt):days[0].key;
+    let need=0,ok=0,label='';
+    if(g.freq==='once'){
+      if(!g.dueDate||!weekKeys.has(g.dueDate))return;
+      need=1;label='單次';ok=(g.completedResult==='pass'||days.some(d=>done.has(`${gid}|${d.key}`)))?1:0;
+    }else if(g.active===false){return;}
+    else if(g.freq==='daily'){
+      label='每天';days.filter(d=>d.past&&d.key>=created).forEach(d=>{need++;if(done.has(`${gid}|${d.key}`))ok++;});
+    }else if(g.freq==='weekly'){
+      label='每週';days.filter(d=>d.past&&d.key>=created&&(g.freqDays||[]).includes(d.i)).forEach(d=>{need++;if(done.has(`${gid}|${d.key}`))ok++;});
+    }else return;                                              // 每月：不列入週判斷
+    if(need)items.push({catId:c,desc:g.desc,label,need,ok});
+  }));
+  const need=items.reduce((a,x)=>a+x.need,0),ok=items.reduce((a,x)=>a+x.ok,0);
+  return{items,need,ok,achieved:need>0&&ok===need};
+}
+function renderWeekPill(){
+  const el=document.getElementById('weekPill');if(!el||!S.currentChildId)return;
+  const w=computeWeek(S.currentChildId);
+  if(!w.need){el.className='week-pill none';el.textContent='📅 本週沒有任務';return;}
+  if(w.achieved){el.className='week-pill ok';el.textContent='✅ 本週達標・可以開網路';}
+  else{el.className='week-pill';el.textContent=`🎯 本週進度 ${w.ok}/${w.need}・還差 ${w.need-w.ok} 項`;}
+}
+function openWeekStatus(){
+  const w=computeWeek(S.currentChildId),ch=S.children[S.currentChildId]||{};
+  const cat=id=>CATS.find(c=>c.id===id)||{};
+  const rows=w.items.map(x=>`<div class="wk-row"><span>${cat(x.catId).emoji||''}</span><span>${(x.desc||'').replace(/</g,'&lt;')} <span style="font-size:12px;color:var(--sub);">${x.label}</span></span><span class="wk-c ${x.ok===x.need?'ok':'no'}">${x.ok===x.need?'✓':''} ${x.ok}/${x.need}</span></div>`).join('');
+  document.getElementById('confirmBody').innerHTML=`<div class="confirm-box"><div style="font-size:26px;text-align:center;margin-bottom:6px;">${w.achieved?'✅':'🎯'}</div><div class="confirm-msg"><strong>${ch.name||''} 本週${w.achieved?'達標！可以開網路':'進度'}</strong><br><span style="font-size:12px;color:var(--sub);">週一至今 · 需「通過審核」才算完成</span></div>${rows||'<div class="no-goals">本週沒有需要完成的任務</div>'}<div class="confirm-row" style="margin-top:12px;"><button class="confirm-cancel" onclick="closeModal('modalConfirm')">關閉</button></div></div>`;
+  showModal('modalConfirm');
+}
 function renderDashboard(){
   const child=S.children[S.currentChildId];if(!child)return;
   const av=document.getElementById('childAvatar');
   av.innerHTML=child.photoB64?`<img src="${child.photoB64}" style="width:100%;height:100%;object-fit:cover;display:block;">`:(child.emoji||'👤');
   document.getElementById('childName').textContent=child.name;
+  try{renderWeekPill();}catch(e){console.error(e);}
   // Swipe dots
   const ids=Object.keys(S.children),idx=ids.indexOf(S.currentChildId);
   document.getElementById('swipeDots').innerHTML=ids.map((_,i)=>`<div class="sdot ${i===idx?'on':''}"></div>`).join('');
@@ -1484,7 +1567,7 @@ function renderSettings(){
   Object.entries(S.auditors).forEach(([id,a])=>{// Face ID button: 🔓 setup / 🔐 re-register + ✕ remove
   html+=`<div class="person-row"><div class="person-av">${a.photoB64?`<img src="${a.photoB64}">`:(a.emoji||'👤')}</div><div class="person-info"><div class="person-name">${a.name}</div><div class="person-sub">${a.role||''}</div></div><div class="person-acts"><button class="person-act" onclick="openPersonModal('auditor','${id}')">✏️</button><button class="person-act del" onclick="confirmDeletePerson('auditor','${id}','${a.name}')">🗑️</button></div></div>`;});
   html+=`</div>`;
-  html+=`<div class="settings-info"><div class="settings-info-title">🏅 KidsAPP &nbsp;<span style="font-size:12px;color:var(--teal);font-weight:600;letter-spacing:.5px;">v4.0</span></div><div class="settings-info-sub">Firebase Realtime DB</div><button class="cache-clear-btn" onclick="clearCache()">🔄 清除快取並重新載入</button><div style="font-size:10px;color:var(--sub);margin-top:6px;">App 顯示舊版畫面時請點此強制更新</div></div>`;
+  html+=`<div class="settings-info"><div class="settings-info-title">🏅 KidsAPP &nbsp;<span style="font-size:12px;color:var(--teal);font-weight:600;letter-spacing:.5px;">v${APP_VER}</span></div><div class="settings-info-sub">Firebase Realtime DB</div><button class="cache-clear-btn" onclick="clearCache()">🔄 清除快取並重新載入</button><div style="font-size:10px;color:var(--sub);margin-top:6px;">App 顯示舊版畫面時請點此強制更新</div></div>`;
   document.getElementById('settingsContent').innerHTML=html;
 }
 function openPersonModal(type,id){S.editingPersonType=type;S.editingPersonId=id;S.pendingPhoto=null;const existing=id?(type==='child'?S.children[id]:S.auditors[id]):null;document.getElementById('personTitle').textContent=id?(type==='child'?'✏️ 編輯孩子':'✏️ 編輯審核人'):(type==='child'?'➕ 新增孩子':'➕ 新增審核人');document.getElementById('personForm').innerHTML=buildPersonForm(type,existing);showModal('modalPerson');}

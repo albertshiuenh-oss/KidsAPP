@@ -426,6 +426,14 @@ textarea.form-inp{resize:none;line-height:1.5;}
 /* v4.1 全頁底部版本（同 TripGo） */
 .app-footer{position:fixed;left:0;right:0;bottom:calc(5px + env(safe-area-inset-bottom,0px));text-align:center;font-size:10px;color:rgba(255,255,255,.45);letter-spacing:.3px;z-index:1;pointer-events:none;}
 #detailContent{padding-bottom:24px;}
+/* v4.3 子任務 */
+.sub-list{margin-top:8px;display:flex;flex-direction:column;gap:2px;}
+.sub-item{display:flex;align-items:center;gap:10px;padding:7px 2px;font-size:15px;color:var(--text);cursor:pointer;}
+.sub-item input{width:20px;height:20px;accent-color:var(--green);flex-shrink:0;}
+.sub-item.done span{color:var(--sub);text-decoration:line-through;}
+.sub-cnt{font-size:12px;color:var(--sub);margin-top:2px;}
+.sub-row{display:flex;gap:6px;align-items:center;margin-bottom:6px;}
+.sub-row input{flex:1;}
 /* v4.2 週任務新增 / 時間限制 */
 .wk-add-lbl{font-size:13px;color:var(--sub);margin:14px 0 8px;text-align:center;}
 .wk-add-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;}
@@ -601,7 +609,7 @@ textarea.form-inp{resize:none;line-height:1.5;}
 <div class="toast" id="toast"></div>
 
 <script>
-const APP_VER='4.2',APP_DATE='2026-12-23';
+const APP_VER='4.3',APP_DATE='2026-12-23';
 
 // ── 版本顯示：底部文字 + 桌面圖示縮圖（同 TripGo，動態 apple-touch-icon 含版本號）──
 (function(){
@@ -669,6 +677,23 @@ function fmtFreq(g){
   if(g.freq==='monthly')return `每月${WEEK_NUMS[(g.freqWeekNum||1)-1]}週${DAY_NAMES[g.freqWeekDay||0]}`;return '';
 }
 function isRecurring(g){return g.freq!=='once';}
+// v4.3 子任務：勾選狀態以「期別」記錄（單次＝once；重複任務＝當天日期，每天自動重置）
+function subKey(g){return g.freq==='once'?'once':_ld(Date.now());}
+function subProgress(g){
+  const subs=g.subtasks||[];if(!subs.length)return null;
+  const dn=(g.subDone||{})[subKey(g)]||{};const ok=subs.filter(x=>dn[x.id]).length;
+  return{total:subs.length,ok,all:ok===subs.length};
+}
+function subHtml(gid,g,catId,locked){
+  const subs=g.subtasks||[];if(!subs.length)return '';
+  const dn=(g.subDone||{})[subKey(g)]||{},pr=subProgress(g);
+  return `<div class="sub-list">${subs.map(x=>`<label class="sub-item ${dn[x.id]?'done':''}" onclick="event.stopPropagation()"><input type="checkbox" ${dn[x.id]?'checked':''} ${locked?'disabled':''} onchange="toggleSub('${catId}','${gid}','${x.id}',this.checked)"><span>${(x.t||'').replace(/</g,'&lt;')}</span></label>`).join('')}</div><div class="sub-cnt">子任務 ${pr.ok}/${pr.total}</div>`;
+}
+async function toggleSub(catId,gid,sid,on){
+  const g=S.goals[S.currentChildId]?.[catId]?.[gid];if(!g)return;
+  try{await db.ref(`/goals/${S.currentChildId}/${catId}/${gid}/subDone/${subKey(g)}/${sid}`).set(on?true:null);}
+  catch(e){console.error(e);showToast('❌ 更新失敗');}
+}
 // v4.2 時間限制：once＝截止日+時間；重複任務＝每天的截止時間
 function isExpired(g){
   if(!g||!g.dueTime)return false;
@@ -1238,7 +1263,7 @@ function buildGoalCard(gid,g,catId,isCompleted){
       ${actsStop}
     </div>
     <div class="gc-desc">${g.desc||'—'}</div>
-    ${gcHint}${subCtl.foot}
+    ${subHtml(gid,g,catId,isCompleted||(g.submission&&g.submission.status==='pending')||(!S.currentAuditor&&isExpired(g)))}${gcHint}${subCtl.foot}
   </div>`;
 }
 function confirmDeleteGoal(catId,goalId){
@@ -1279,6 +1304,7 @@ function buildSubmitCtl(gid,g,catId,isCompleted,chkHtml){
 }
 function confirmSubmit(catId,gid){
   const g=S.goals[S.currentChildId]?.[catId]?.[gid];if(!g)return;
+  const sp=subProgress(g);if(sp&&!sp.all){showToast(`還有 ${sp.total-sp.ok} 項子任務沒完成喔`);return;}
   const d=(g.desc||'').replace(/</g,'&lt;');
   document.getElementById('confirmBody').innerHTML=`<div class="confirm-box"><div style="font-size:26px;text-align:center;margin-bottom:7px;">🙌</div><div class="confirm-msg">確定完成了嗎？<br><span style="font-size:13px;color:var(--sub);">${d}</span><br><span style="font-size:12px;color:var(--sub);">送出後會通知爸媽審核</span></div><div class="confirm-row"><button class="confirm-cancel" onclick="closeModal('modalConfirm')">還沒</button><button class="confirm-pass" onclick="submitGoal('${catId}','${gid}')">完成了！</button></div></div>`;
   showModal('modalConfirm');
@@ -1287,6 +1313,7 @@ async function submitGoal(catId,gid){
   closeModal('modalConfirm');
   const cid=S.currentChildId;
   if(isExpired(S.goals[cid]?.[catId]?.[gid])){showToast('⏰ 已超過時間限制');return;}
+  {const sp=subProgress(S.goals[cid]?.[catId]?.[gid]||{});if(sp&&!sp.all){showToast('還有子任務沒完成');return;}}
   try{
     const r=await db.ref(`/goals/${cid}/${catId}/${gid}/submission`).transaction(cur=>{
       if(cur&&cur.status==='pending')return;                       // 已在審核中
@@ -1362,7 +1389,7 @@ function openReview(){
     const ch=S.children[x.cid]||{},c=cat(x.catId)||{},rw=rewardOf(x.g);
     const amt=[rw.ntd?`+${rw.ntd} NTD`:'',rw.mins?`+${rw.mins} mins`:''].filter(Boolean).join(' ');
     const d=(x.g.desc||'').replace(/</g,'&lt;');
-    return `<div class="rv-item"><div class="rv-who">${ch.emoji||'👶'} ${ch.name||''} · ${c.emoji||''} ${c.name||x.catId}</div><div class="rv-desc">${d}</div><div class="rv-meta">${amt} · ${leftTxt(x.sub)}</div><div class="gc-review"><button class="rv-pass" onclick="reviewGoal('${x.cid}','${x.catId}','${x.gid}','approved')">✅ 通過</button><button class="rv-back" onclick="reviewGoal('${x.cid}','${x.catId}','${x.gid}','rejected')">↩️ 退回</button></div></div>`;
+    return `<div class="rv-item"><div class="rv-who">${ch.emoji||'👶'} ${ch.name||''} · ${c.emoji||''} ${c.name||x.catId}</div><div class="rv-desc">${d}</div><div class="rv-meta">${amt} · ${leftTxt(x.sub)}${(x.g.subtasks||[]).length?` · 子任務 ${(x.g.subtasks||[]).length} 項已完成`:''}</div><div class="gc-review"><button class="rv-pass" onclick="reviewGoal('${x.cid}','${x.catId}','${x.gid}','approved')">✅ 通過</button><button class="rv-back" onclick="reviewGoal('${x.cid}','${x.catId}','${x.gid}','rejected')">↩️ 退回</button></div></div>`;
   }).join(''):`<div class="no-goals">目前沒有待審核的項目 🎉</div>`;
   showModal('modalReview');
 }
@@ -1396,6 +1423,7 @@ function buildGoalForm(catId,ex){
   let h=`<div class="form-grp"><label class="form-lbl">📋 目標描述</label><textarea class="form-inp" id="gDesc" rows="2" placeholder="${{vocab:'背10個新單字',school:'數學考試≥90分',housework:'清洗碗盤',sport:'跑步30分鐘'}[catId]||'請輸入目標描述'}">${ex.desc||''}</textarea></div>`;
   h+=`<div class="form-grp"><label class="form-lbl">🔄 頻率</label><div class="tog-row">${fKeys.map((f,i)=>`<button class="tog-btn ${freq===f?'active t-teal':''}" id="gFreq_${f}" onclick="setGoalFreq('${f}')">${fLabels[i]}</button>`).join('')}</div></div>`;
   h+=`<div id="freqDetails">${buildFreqDetails(freq,ex)}</div>`;
+  h+=`<div class="form-grp"><label class="form-lbl">🧩 子任務（選填）</label><div id="subList">${(ex.subtasks||[]).map(x=>subRowHtml(x.id,x.t)).join('')}</div><button type="button" class="rec-act" onclick="addSubRow()" style="width:100%;padding:10px;font-size:14px;">＋ 新增子任務</button><div style="font-size:12px;color:var(--sub);margin-top:5px;">孩子要全部勾完才能按「完成」；每天／每週任務的勾選每天重置</div></div>`;
   h+=`<div class="form-grp"><label class="form-lbl">⏰ 時間限制（選填）</label><div style="display:flex;gap:8px;align-items:center;"><input type="time" class="form-inp" id="gDueTime" value="${ex.dueTime||''}" style="flex:1;"><button class="rec-act" type="button" onclick="document.getElementById('gDueTime').value=''" style="width:auto;padding:0 12px;">清除</button></div><div style="font-size:12px;color:var(--sub);margin-top:5px;">單次任務＝截止日當天的時間；每天／每週＝當天的截止時間。逾時後孩子無法再按「完成」</div></div>`;
   h+=`<div class="form-grp"><label class="form-lbl">🎁 Pass 獎勵</label><div class="amt-row"><div class="amt-grp"><span class="amt-lbl">+NTD</span><input type="number" class="amt-inp" id="gRNTD" placeholder="0" min="0" step="10" value="${ex.rewardNTD||''}"></div><div class="amt-grp"><span class="amt-lbl">+Mins</span><input type="number" class="amt-inp" id="gRMins" placeholder="0" min="0" step="10" value="${ex.rewardMins||''}"></div></div></div>`;
   h+=`<div class="form-grp"><label class="form-lbl">⚠️ Fail 懲罰（選填）</label><div class="amt-row"><div class="amt-grp"><span class="amt-lbl">-NTD</span><input type="number" class="amt-inp" id="gPNTD" placeholder="0" min="0" step="10" value="${ex.penaltyNTD||''}"></div><div class="amt-grp"><span class="amt-lbl">-Mins</span><input type="number" class="amt-inp" id="gPMins" placeholder="0" min="0" step="10" value="${ex.penaltyMins||''}"></div></div></div>`;
@@ -1403,6 +1431,8 @@ function buildGoalForm(catId,ex){
   h+=`<button class="save-btn" onclick="saveGoal('${catId}')">💾 ${ex.desc?'更新目標':'儲存目標'}</button>`;
   return h;
 }
+function subRowHtml(id,t){return `<div class="sub-row" data-id="${id}"><input class="form-inp" placeholder="例如：Unit 1 單字" value="${(t||'').replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;')}"><button type="button" class="rec-act del" onclick="this.parentNode.remove()">✕</button></div>`;}
+function addSubRow(){const id='s'+Math.random().toString(36).slice(2,7);document.getElementById('subList').insertAdjacentHTML('beforeend',subRowHtml(id,''));const ins=document.querySelectorAll('#subList input');ins[ins.length-1].focus();}
 function buildFreqDetails(freq,ex){
   ex=ex||{};
   if(freq==='once')return `<div class="form-grp"><label class="form-lbl">📅 截止日期</label><input type="date" class="form-inp" id="gDueDate" value="${ex.dueDate||todayISO()}"></div>`;
@@ -1418,6 +1448,8 @@ async function saveGoal(catId){
   const desc=(document.getElementById('gDesc')?.value||'').trim();if(!desc){showToast('請輸入目標描述');return;}
   let freq='once';['once','daily','weekly','monthly'].forEach(f=>{if(document.getElementById(`gFreq_${f}`)?.classList.contains('active'))freq=f;});
   const goal={desc,freq,active:true,rewardNTD:Math.abs(parseFloat(document.getElementById('gRNTD')?.value)||0),rewardMins:Math.abs(parseFloat(document.getElementById('gRMins')?.value)||0),penaltyNTD:Math.abs(parseFloat(document.getElementById('gPNTD')?.value)||0),penaltyMins:Math.abs(parseFloat(document.getElementById('gPMins')?.value)||0),createdBy:S.currentAuditor.name};
+  const subs=[...document.querySelectorAll('#subList .sub-row')].map(r=>({id:r.dataset.id,t:r.querySelector('input').value.trim()})).filter(x=>x.t);
+  if(subs.length)goal.subtasks=subs;else if(S.editingGoalId)goal.subtasks=null;
   const dt=document.getElementById('gDueTime')?.value;if(dt)goal.dueTime=dt;else if(S.editingGoalId)goal.dueTime=null;
   if(freq==='once')goal.dueDate=document.getElementById('gDueDate')?.value||todayISO();
   if(freq==='weekly'){goal.freqDays=[...document.querySelectorAll('.day-btn.active')].map(b=>parseInt(b.dataset.day));if(!goal.freqDays.length){showToast('請選擇至少一天');return;}}
